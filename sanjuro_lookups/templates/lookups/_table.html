@@ -1,0 +1,30 @@
+{#- A comparison page's table: each field now and from the provider, with a tick; then the Poster row.
+    Needs `shown` (`lookups.apply.Proposal`s), `poster` (`apply.poster_offer`, or None), `record`,
+    `provider_labels` and `languages`. -#}
+{% set from_label = provider_labels.get(record.provider, record.provider) %}
+{% macro show(key, value) -%}
+  {%- if value in (none, '', []) -%}<span class="lookups-empty">{{ 'From the audio track' if key == 'spoken_language' else 'Empty' }}</span>
+  {%- elif key == 'spoken_language' -%}{{ languages.get(value, value) }}
+  {%- elif value is string or value is number -%}{{ value }}
+  {%- else -%}{{ value | join(' · ') }}
+  {%- endif -%}
+{%- endmacro %}
+<div class="lookups-table" role="table" aria-label="Now and from {{ from_label }}">
+  <div class="lookups-tr lookups-th" role="row"><span role="columnheader"><span class="sr-only">Use</span></span><span role="columnheader">Field</span><span role="columnheader">Now</span><span role="columnheader">From {{ from_label }}</span></div>
+  {% for p in shown %}
+    <label class="lookups-tr{% if p.same %} is-same{% endif %}" role="row">
+      <span role="cell">{% if p.same %}<span class="sr-only">Same</span>{% else %}<input type="checkbox" name="use_{{ p.key }}" value="1"{% if p.fill %} checked{% endif %} aria-label="Use {{ p.label | lower }}">{% endif %}</span>
+      <span role="cell" class="lookups-field">{{ p.label }}</span>
+      <span role="cell"><span class="lookups-now">Now</span>{{ show(p.key, p.current) }}</span>
+      <span role="cell"><span class="lookups-now">{{ from_label }}</span>{% if p.same %}<span class="md-muted">Same</span>{% else %}{{ show(p.key, p.fetched) }}{% endif %}</span>
+    </label>
+  {% endfor %}
+  {% if poster %}
+    <label class="lookups-tr" role="row">
+      <span role="cell"><input type="checkbox" name="use_poster" value="1"{% if poster.fill %} checked{% endif %} aria-label="Use the poster"></span>
+      <span role="cell" class="lookups-field">Poster</span>
+      <span role="cell"><span class="lookups-now">Now</span>{% if poster.image %}<img class="lookups-poster" src="{{ poster.image }}" alt="The poster now">{% if poster.now == 'folder' %}<span class="md-muted lookups-poster-note">The folder’s poster.jpg</span>{% endif %}{% else %}<span class="lookups-empty">Empty</span>{% endif %}</span>
+      <span role="cell"><span class="lookups-now">{{ from_label }}</span><img class="lookups-poster" src="{{ poster.fetched }}" alt="The poster from {{ from_label }}" loading="lazy" referrerpolicy="no-referrer"></span>
+    </label>
+  {% endif %}
+</div>

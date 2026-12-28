@@ -1,0 +1,45 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% import "lookups/_candidate.html" as cand %}
+
+{% block title %}Look up {{ series.title }}{% endblock %}
+
+{% block main %}
+  <main class="library md lk">
+    <p class="md-crumbs"><a href="{{ url_for('manage.metadata_list') }}">Metadata</a> · <a href="{{ url_for('manage.series_edit', series_id=series.id) }}">{{ series.title }}</a></p>
+    <div class="md-head"><div>
+      <h1>Look up the series</h1>
+      <p class="md-sub">Pick it to see what it would fill in, and choose what to use, for the series and its episodes.{% for provider, row in sources.items() %} Matched on {{ provider_labels.get(provider, provider) }} ({{ row.ref }}).{% endfor %}</p>
+    </div></div>
+    <form method="get" class="lookups-search" role="search">
+      <div class="fld"><div class="fld-head"><label for="lookups-q">Title</label></div><input id="lookups-q" class="inp" name="q" value="{{ q }}" required></div>
+      <button type="submit" class="md-btn">Search</button>
+    </form>
+    {% if problem %}<div class="md-errors" role="alert"><p>{{ problem }}</p></div>{% endif %}
+    {% if candidates %}
+      <ul class="lookups-grid">
+        {% for c in candidates %}
+          <li class="lookups-pick">
+            <form method="get" action="{{ url_for('lookups.series_compare', series_id=series.id) }}">
+              <input type="hidden" name="provider" value="{{ c.provider }}">
+              <button type="submit" class="lookups-cand" name="ref" value="{{ c.ref }}" aria-label="Use {{ c.title }}{% if c.detail %}, {{ c.detail }}{% endif %}">
+                {{ cand.poster(c, provider_labels.get(c.provider, c.provider)) }}
+                <b>{{ c.title }}</b>
+                <span class="cap-muted">{{ c.detail or c.year or '' }}</span>
+                <span class="cap-muted">{{ provider_labels.get(c.provider, c.provider) }}</span>
+              </button>
+            </form>
+            {{ cand.imdb_link(c) }}
+          </li>
+        {% endfor %}
+      </ul>
+    {% elif not problem %}
+      <p class="md-muted">Nothing found. Try another spelling.</p>
+    {% endif %}
+    <form method="get" action="{{ url_for('lookups.series_compare', series_id=series.id) }}" class="lookups-imdb">
+      <label for="lookups-imdb" class="md-muted">Or an IMDb id or link</label>
+      <input id="lookups-imdb" class="inp" name="imdb" placeholder="tt0386676" autocomplete="off" required>
+      <button type="submit" class="md-btn">Use</button>
+    </form>
+  </main>
+{% endblock %}

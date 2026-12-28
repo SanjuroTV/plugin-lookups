@@ -1,0 +1,42 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Look up {{ series.title }}{% endblock %}
+
+{% block main %}
+  <main class="library md lk">
+    <p class="md-crumbs"><a href="{{ url_for('manage.metadata_list') }}">Metadata</a> · <a href="{{ url_for('manage.series_edit', series_id=series.id) }}">{{ series.title }}</a> · <a href="{{ url_for('lookups.series', series_id=series.id) }}">Look up</a></p>
+    <div class="md-head"><div>
+      <h1>{% if record %}Use from {{ provider_labels.get(record.provider, record.provider) }}{% else %}Look up the series{% endif %}</h1>
+      {% if record %}<p class="md-sub">{{ record.title }}{% if record.year %} · {{ record.year }}{% endif %}{% if record.ids.get('imdb') %} · {{ record.ids['imdb'] }}{% endif %}</p>{% endif %}
+    </div></div>
+    {% if problem %}<div class="md-errors" role="alert"><p>{{ problem }}</p></div>{% endif %}
+    {% if record %}
+      <form method="post" action="{{ url_for('lookups.series_apply', series_id=series.id) }}" class="lookups-compare">
+        {{ csrf() }}
+        {% for name, value in args.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+        <p class="md-muted">Empty fields are ticked. Ones that already have something are left alone unless you tick them. The series’ title isn’t changed.</p>
+        {% if shown or poster %}
+          {% include "lookups/_table.html" %}
+        {% else %}
+          <p class="md-muted">{{ provider_labels.get(record.provider, record.provider) }} has nothing for the series itself beyond what it has now.</p>
+        {% endif %}
+        <label class="md-check lookups-episodes">
+          <input type="checkbox" name="episodes" value="1" checked>
+          <span>
+            <b>Look up {{ 'its episode' if series.visible_episodes == 1 else 'its ' ~ '{:,}'.format(series.visible_episodes) ~ ' episodes' }} too</b><br>
+            <span class="cap-muted">Each fills only what it doesn’t have: year, description, genres, director, and a title that’s only a number (S01E02). They’re looked up in the background; <b>Library → Plugins → Lookups</b> shows how far it is.</span>
+          </span>
+        </label>
+        <div class="md-savebar">
+          <span class="md-muted">Matching it also keeps it from automatic lookups.</span>
+          <span class="md-actions">
+            <a class="md-btn" href="{{ url_for('manage.series_edit', series_id=series.id) }}">Cancel</a>
+            <button type="submit" class="md-btn primary">Use the ticked fields</button>
+          </span>
+        </div>
+      </form>
+    {% endif %}
+  </main>
+{% endblock %}

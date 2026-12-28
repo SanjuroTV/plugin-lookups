@@ -1,0 +1,7 @@
+{#- Lookups' part of its queue's page, under the status: each provider's state today. Takes providers. -#}
+<section class="adm-status lookups-providers-row" aria-label="Providers">
+  <div class="adm-stat lookups-providers">
+    <span class="adm-k">Providers</span>
+    {% for label, text, ok in providers %}<span class="adm-s"><span class="cap-dot is-{{ 'on' if ok else 'warn' }}" aria-hidden="true"></span> {{ label }} · {{ text }}</span>{% endfor %}
+  </div>
+</section>

@@ -1,0 +1,15 @@
+{#- Lookups' panel on a video's edit page (the core's `video_edit` slot). -#}
+<div class="ed-card">
+  <h2>Look up</h2>
+  {% if sources %}
+    <p>{% for provider, row in sources.items() %}Matched on {{ labels.get(provider, provider) }} <span class="md-mono">{{ row.ref }}</span>{% if row.filled %} · filled {{ row.filled | map('replace', '_', ' ') | join(', ') }}{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+    {% for provider, row in sources.items() %}{% if 'poster' in (row.filled or []) and video.art_poster %}<p class="md-muted">Poster from {{ labels.get(provider, provider) }}.</p>{% endif %}{% endfor %}
+  {% else %}
+    <p class="md-muted">Not matched with online metadata yet.</p>
+  {% endif %}
+  {% if other or video.kind != 'video' %}
+    <p><a class="md-btn small" href="{{ url_for('lookups.video', video_id=video.id) }}">{{ 'Look up again…' if sources else 'Look up…' }}</a></p>
+  {% else %}
+    <p class="md-muted">Other videos aren’t looked up.{% if g.principal.is_superuser %} <a class="md-link" href="{{ url_for('lookups.settings') }}">Look up other videos</a> can turn that on.{% endif %}</p>
+  {% endif %}
+</div>

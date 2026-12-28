@@ -1,0 +1,46 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% import "lookups/_candidate.html" as cand %}
+
+{% block title %}Look up {{ video.title }}{% endblock %}
+
+{% block main %}
+  <main class="library md lk">
+    <p class="md-crumbs"><a href="{{ url_for('manage.metadata_list') }}">Metadata</a> · <a href="{{ url_for('manage.video_edit', video_id=video.id) }}">{{ video.title }}</a></p>
+    <div class="md-head"><div>
+      <h1>Look up</h1>
+      <p class="md-sub">{{ video.title }}{% if video.year %} · {{ video.year }}{% endif %}{% for provider, row in sources.items() %} · matched on {{ provider_labels.get(provider, provider) }} ({{ row.ref }}){% endfor %}</p>
+    </div></div>
+
+    {% if not looked_up %}
+      <p class="md-notice">{{ problem }}</p>
+    {% elif video.kind == 'episode' %}
+      <p class="md-notice">Episodes are found through their series{% if video.series_id %}, and <b>{{ video.series.title if video.series else 'its series' }}</b> isn’t matched yet. <a class="md-link" href="{{ url_for('lookups.series', series_id=video.series_id) }}">Look the series up</a>{% else %}, and this one isn’t in a series.{% endif %}</p>
+    {% else %}
+      <form method="get" class="lookups-search" role="search">
+        <div class="fld"><div class="fld-head"><label for="lookups-q">Title or IMDb id</label></div><input id="lookups-q" class="inp" name="q" value="{{ q }}" required></div>
+        <div class="fld lookups-year"><div class="fld-head"><label for="lookups-y">Year</label></div><input id="lookups-y" class="inp" name="year" value="{{ year or '' }}" inputmode="numeric"></div>
+        <button type="submit" class="md-btn">Search</button>
+      </form>
+      {% if problem %}<div class="md-errors" role="alert"><p>{{ problem }}</p></div>{% endif %}
+      {% if candidates %}
+        <p class="md-muted">Pick the one it is to see what it would fill in. Nothing is saved until you say so.</p>
+        <ul class="lookups-grid">
+          {% for c in candidates %}
+            <li class="lookups-pick">
+              <a class="lookups-cand" href="{{ url_for('lookups.video_compare', video_id=video.id, provider=c.provider, ref=c.ref) }}">
+                {{ cand.poster(c, provider_labels.get(c.provider, c.provider)) }}
+                <b>{{ c.title }}</b>
+                <span class="cap-muted">{{ c.year or '' }}{% if c.detail %} · {{ c.detail }}{% endif %}</span>
+                <span class="cap-muted">{{ provider_labels.get(c.provider, c.provider) }}{% if (c.provider, c.ref) in already %} · <span class="lookups-tag">In your library</span>{% endif %}</span>
+              </a>
+              {{ cand.imdb_link(c) }}
+            </li>
+          {% endfor %}
+        </ul>
+      {% elif not problem %}
+        <p class="md-muted">Nothing found. Try another spelling, or no year.</p>
+      {% endif %}
+    {% endif %}
+  </main>
+{% endblock %}

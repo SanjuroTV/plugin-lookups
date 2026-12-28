@@ -1,0 +1,12 @@
+{#- A lookup candidate's poster, or a placeholder that says the provider has none; and its IMDb link, when it has an
+    id. Only for picking a candidate (Needs a choice, a video's or series' Look up), not for showing films. -#}
+{% macro poster(c, provider_label) -%}
+  {%- if c.poster -%}<img src="{{ c.poster }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+  {%- else -%}<span class="lookups-noposter"><b>No poster</b><span>{{ provider_label }} has none for this title</span></span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro imdb_link(c) -%}
+  {%- set imdb = (c.ids or {}).get('imdb') or (c.ref if c.provider == 'omdb' else none) -%}
+  {%- if imdb -%}<a class="lookups-imdb-link" href="https://www.imdb.com/title/{{ imdb }}/" target="_blank" rel="noopener noreferrer" aria-label="{{ c.title }} on IMDb (opens a new tab)">IMDb <span aria-hidden="true">↗</span></a>{%- endif -%}
+{%- endmacro %}

@@ -1,0 +1,32 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Look up {{ video.title }}{% endblock %}
+
+{% block main %}
+  <main class="library md lk">
+    <p class="md-crumbs"><a href="{{ url_for('manage.metadata_list') }}">Metadata</a> · <a href="{{ url_for('manage.video_edit', video_id=video.id) }}">{{ video.title }}</a>{% if not args.get('episode') %} · <a href="{{ url_for('lookups.video', video_id=video.id) }}">Look up</a>{% endif %}</p>
+    <div class="md-head"><div>
+      <h1>{% if record %}Use from {{ provider_labels.get(record.provider, record.provider) }}{% else %}Look up{% endif %}</h1>
+      {% if record %}<p class="md-sub">{{ record.title }}{% if record.year %} · {{ record.year }}{% endif %}{% if record.ids.get('imdb') %} · {{ record.ids['imdb'] }}{% endif %}</p>{% endif %}
+    </div></div>
+    {% if problem %}<div class="md-errors" role="alert"><p>{{ problem }}</p></div>{% endif %}
+    {% if record %}
+      <form method="post" action="{{ url_for('lookups.video_apply', video_id=video.id) }}" class="lookups-compare">
+        {{ csrf() }}
+        {% for name in ('provider', 'ref', 'episode') %}{% if args.get(name) %}<input type="hidden" name="{{ name }}" value="{{ args.get(name) }}">{% endif %}{% endfor %}
+        <p class="md-muted">Empty fields are ticked. Ones that already have something are left alone unless you tick them.</p>
+        {% include "lookups/_table.html" %}
+        {% if unmapped %}<p class="md-muted">Genres that aren’t on the list yet ({{ unmapped | join(', ') }}) wait in <b>Library → Fields → Genres</b> if you use the genres.</p>{% endif %}
+        <div class="md-savebar">
+          <span class="md-muted">Matching it also keeps it from automatic lookups.</span>
+          <span class="md-actions">
+            <a class="md-btn" href="{{ url_for('manage.video_edit', video_id=video.id) }}">Cancel</a>
+            <button type="submit" class="md-btn primary">Use the ticked fields</button>
+          </span>
+        </div>
+      </form>
+    {% endif %}
+  </main>
+{% endblock %}

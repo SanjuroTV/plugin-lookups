@@ -1,0 +1,117 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, page_tabs %}
+
+{% block title %}Lookup settings{% endblock %}
+
+{% macro switch(name, checked, labelled_by, described_by) -%}
+  <input type="checkbox" class="cap-switch" role="switch" name="{{ name }}" value="1"{% if checked %} checked{% endif %} aria-labelledby="{{ labelled_by }}" aria-describedby="{{ described_by }}">
+{%- endmacro %}
+
+{% block main %}
+  <main class="adm lookups-admin">
+    <header class="adm-head"><div>
+      <h1>Lookups</h1>
+      <p class="adm-sub">Where Sanjuro looks up what a video is. Lookups only fill fields that are empty; anything else is offered in the video’s metadata first. Genres and their mappings are in <a href="{{ url_for('manage.genres_page') }}">Fields → Genres</a>.</p>
+    </div></header>
+    {{ page_tabs([(url_for('lookups.queue'), 'Queue', false), (url_for('lookups.settings'), 'Settings', true)] if g.principal.is_superuser else [], 'Lookups') }}
+
+    {#- It saves as it changes (`data-autosave`); Test and Queue everything with no match post the page. #}
+    <form method="post" class="cap-settings" data-autosave>
+      {{ csrf() }}
+      <button type="submit" class="cap-default" tabindex="-1" aria-hidden="true" name="action" value="save">Save</button>
+
+      <section class="adm-panel cap-switch-row" aria-labelledby="bg-h">
+        <div>
+          <h2 id="bg-h">Automatic lookups</h2>
+          <p class="adm-sub" id="bg-d"><span data-when-on>On: series, movies and episodes with no match are looked up by themselves, paced to each provider.</span><span data-when-off>Off: only what you ask for is looked up.</span> {{ '{:,}'.format(state.queued) }} waiting, {{ '{:,}'.format(state.held) }} needing a choice{% if walking %}, and the library is being gone through{% endif %}.</p>
+        </div>
+        {{ switch('enabled', cfg.enabled, 'bg-h', 'bg-d') }}
+      </section>
+
+      <section class="adm-panel cap-switch-row" aria-labelledby="ot-h">
+        <div>
+          <h2 id="ot-h">Look up other videos</h2>
+          <p class="adm-sub" id="ot-d">Videos that are neither movies nor episodes (home videos, clips, anything else) are looked up as movies, after every movie and episode. Off: they’re never looked up, by hand or in the background.</p>
+        </div>
+        {{ switch('other', cfg.other, 'ot-h', 'ot-d') }}
+      </section>
+
+      <section class="adm-panel" aria-labelledby="pv-h">
+        <header><div>
+          <h2 id="pv-h">Providers</h2>
+          <p class="adm-sub">Requests are spaced out and counted per day (UTC). A provider that says it’s had enough rests, and the others carry on.</p>
+        </div></header>
+        {% for key, provider in providers.items() %}
+          {% set row = rows.get(key) %}
+          {% set text, ok = status.get(provider.label, ('', true)) %}
+          <div class="lookups-prov">
+            <div class="lookups-prov-head">
+              <h3 id="pv-{{ key }}">{{ provider.label }}</h3>
+              <span class="cap-state lookups-small"><span class="cap-dot is-{{ 'on' if ok else 'warn' }}" aria-hidden="true"></span>{{ text }}</span>
+              <label class="md-check"><input type="checkbox" name="{{ key }}_enabled" value="1"{% if row is none or row.enabled %} checked{% endif %}> On</label>
+            </div>
+            <p class="cap-muted">{% if key == 'omdb' %}Movies, series and episodes, from IMDb. One request per episode. A free key allows 1,000 requests a day; 900 leaves room for looking up by hand.{% else %}Series and episodes. A whole series, with every episode, in one request. No key needed.{% endif %}{% if row and row.last_error %} Last problem: {{ row.last_error }}{% endif %}</p>
+            <div class="lookups-prov-fields">
+              {% if provider.needs_key %}
+                <div class="cap-field lookups-key">
+                  <label for="{{ key }}-key">API key</label>
+                  {% if given[key] %}
+                    <p class="cap-muted">Set by <code>{{ given[key] }}</code> on the server.</p>
+                  {% else %}
+                    <input id="{{ key }}-key" class="inp" name="{{ key }}_key" value="{{ ('•' * 8 ~ row.api_key[-4:]) if row and row.api_key else '' }}" autocomplete="off" spellcheck="false" aria-describedby="{{ key }}-key-note">
+                  {% endif %}
+                </div>
+              {% endif %}
+              <div class="cap-field lookups-budget">
+                <label for="{{ key }}-budget">Requests a day</label>
+                <input id="{{ key }}-budget" class="inp" name="{{ key }}_budget" value="{{ row.daily_budget if row and row.daily_budget is not none else (provider.daily_budget or '') }}" inputmode="numeric" placeholder="No limit">
+              </div>
+              <div class="cap-field lookups-test"><button type="submit" class="md-btn" name="action" value="test:{{ key }}">Test</button></div>
+            </div>
+            {% if provider.needs_key and not given[key] %}
+              <p class="cap-muted lookups-key-note" id="{{ key }}-key-note">Backups include the key.{% if row and row.api_key %} <label class="md-check"><input type="checkbox" name="{{ key }}_clear" value="1"> Forget it</label>{% endif %}</p>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </section>
+
+      <section class="adm-panel" aria-labelledby="or-h">
+        <header><div>
+          <h2 id="or-h">Which first</h2>
+          <p class="adm-sub">For each kind, the providers asked, in order. The first finds the title; the others fill what it left empty.</p>
+        </div></header>
+        <div class="lookups-order">
+          {% for kind, label in kind_labels.items() %}
+            {% set able = able_for[kind] %}
+            <span class="lookups-kind" id="or-{{ kind }}">{{ label }}</span>
+            <span class="lookups-chain">
+              {% for n in range(able | length) %}
+                {% set current = cfg.order.get(kind, []) %}
+                {% if n %}<span class="cap-muted">then</span>{% endif %}
+                <select class="md-select" name="order_{{ kind }}_{{ n }}" aria-label="{{ label }}: provider {{ n + 1 }}">
+                  {% if n %}<option value="">Nobody</option>{% endif %}
+                  {% for p in able %}<option value="{{ p.key }}"{% if current[n:n+1] == [p.key] %} selected{% endif %}>{{ p.label }}</option>{% endfor %}
+                </select>
+              {% endfor %}
+            </span>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="adm-panel" aria-labelledby="fi-h">
+        <header><div><h2 id="fi-h">What lookups fill in</h2><p class="adm-sub">Always: year, description, genres and director, where they’re empty.</p></div></header>
+        <label class="md-check lookups-fill"><input type="checkbox" name="fill_cast" value="1"{% if cfg.fill.cast %} checked{% endif %}> <span><b>Cast</b><br><span class="cap-muted">OMDb gives four names, TVmaze up to eight.</span></span></label>
+        <label class="md-check lookups-fill"><input type="checkbox" name="fill_writer" value="1"{% if cfg.fill.writer %} checked{% endif %}> <span><b>Writers</b><br><span class="cap-muted">From OMDb, for movies and episodes: each person once, without their role (novel, screenplay).</span></span></label>
+        <label class="md-check lookups-fill"><input type="checkbox" name="fill_country" value="1"{% if cfg.fill.country %} checked{% endif %}> <span><b>Countries</b><br><span class="cap-muted">From OMDb, for movies and episodes.</span></span></label>
+        <label class="md-check lookups-fill"><input type="checkbox" name="fill_rated" value="1"{% if cfg.fill.rated %} checked{% endif %}> <span><b>Certificate</b><br><span class="cap-muted">From OMDb, the rating a title was given (PG-13, R, TV-14), in the <b>Rated</b> field.</span></span></label>
+        <label class="md-check lookups-fill"><input type="checkbox" name="fill_posters" value="1"{% if cfg.fill.posters %} checked{% endif %}> <span><b>Posters</b><br><span class="cap-muted">For series, movies and other videos, kept for whatever shows them. Only for one with no poster.jpg in its folder and none chosen; looking one up by hand offers it either way.</span></span></label>
+        <label class="md-check lookups-fill"><input type="checkbox" name="fill_language" value="1"{% if cfg.fill.language %} checked{% endif %}> <span><b>Spoken language</b><br><span class="cap-muted">So captions know what to listen for. Only where it isn’t set.</span></span></label>
+      </section>
+
+      <div class="admin-end lookups-end">
+        <button type="submit" class="md-btn" name="walk" value="1">Queue everything with no match</button>
+        <noscript><button type="submit" class="md-btn primary" name="action" value="save">Save</button></noscript>
+      </div>
+    </form>
+  </main>
+{% endblock %}

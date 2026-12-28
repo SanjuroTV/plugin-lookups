@@ -1,0 +1,43 @@
+{#- Lookups' part of its queue's page: Needs a choice, the held jobs (`jobs`, with `shown`) and their candidates.
+    lookups.js sends a choice without reloading: the row closes and the line under the head says what happened.
+    Without it these are plain forms. -#}
+{% from "_macros.html" import csrf %}
+{% from "_plugins.html" import script %}
+{% import "lookups/_candidate.html" as cand %}
+<section class="adm-panel cap-list" aria-labelledby="ch-h" data-lookups-choices>
+  <header><h2 id="ch-h">Needs a choice</h2><span class="cap-muted">More than one close match, or one that isn’t sure.</span></header>
+  <p class="lookups-said" role="status" tabindex="-1" data-lookups-said></p>
+  <ul class="lookups-choices">
+    {% for job in jobs %}
+      {% set s = shown[job.id] %}
+      <li data-lookups-job data-lookups-name="{{ s.title }}">
+        <div class="lookups-what">{% if s.image %}<img src="{{ s.image }}" alt="" loading="lazy">{% else %}<span class="cap-blank"></span>{% endif %}<span><b>{{ s.title }}</b><br><span class="cap-muted">{{ s.note }}</span></span></div>
+        <form method="post" action="{{ url_for('lookups.choose', job_id=job.id) }}" class="lookups-cands">
+          {{ csrf() }}
+          {% for c in (job.data or {}).get('candidates') or [] %}
+            <div class="lookups-pick">
+            <button type="submit" name="ref" value="{{ c.ref }}" class="lookups-cand" aria-label="Use {{ c.title }}{% if c.year %} ({{ c.year }}){% endif %}" formaction="{{ url_for('lookups.choose', job_id=job.id, provider=c.provider) }}">
+              {{ cand.poster(c, provider_labels.get(c.provider, c.provider)) }}
+              <b>{{ c.title }}</b>
+              <span class="cap-muted">{{ c.year or '' }}{% if c.detail %} · {{ c.detail }}{% endif %}</span>
+              <span class="cap-muted">{{ provider_labels.get(c.provider, c.provider) }}</span>
+            </button>
+            {{ cand.imdb_link(c) }}
+            </div>
+          {% endfor %}
+        </form>
+        <div class="lookups-other">
+          <form method="post" action="{{ url_for('lookups.choose', job_id=job.id) }}" class="lookups-imdb">
+            {{ csrf() }}
+            <label for="imdb-{{ job.id }}" class="cap-muted">Or another title:</label>
+            <input id="imdb-{{ job.id }}" class="inp" name="imdb" placeholder="IMDb id or link" autocomplete="off" required>
+            <button type="submit" class="md-btn">Use</button>
+          </form>
+          <form method="post" action="{{ url_for('lookups.choose', job_id=job.id) }}" class="lookups-none">{{ csrf() }}<button type="submit" class="md-btn" name="action" value="none">None of these</button></form>
+          <p class="lookups-error" role="alert" data-lookups-error hidden></p>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{{ script('lookups', 'js/lookups.js') }}
