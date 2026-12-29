@@ -36,6 +36,6 @@ def video_panel(ctx, db, video, **_page):
 
 
 def watch_data(ctx, db, video):
-    """The card's IMDb id when a lookup matched it on OMDb (`work_sources` by primary key), for linking to it."""
+    """The video's IMDb id (`imdb_id`) when a lookup matched it on OMDb (`work_sources` by primary key), for linking to it."""
     omdb = db.get(VideoSource, (video.id, "omdb"))
-    return {"video": {"imdb_id": omdb.ref if omdb is not None and omdb.ref.startswith("tt") else None}}
+    return {"imdb_id": omdb.ref if omdb is not None and omdb.ref.startswith("tt") else None}

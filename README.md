@@ -21,6 +21,11 @@ name, `SANJURO_OMDB_KEY`, works until version 2.
 
 What the providers give has terms of its own: TVmaze's is under CC BY-SA, and OMDb's under CC BY-NC, so not for commercial use.
 
+## In the API
+
+While this plugin is on, `GET /api/v1/videos/<id>` in Sanjuro's API has **`plugins.lookups.imdb_id`**: the video's IMDb id when a
+lookup matched it on OMDb, else `null`.
+
 ## What's here
 
 | Path | What it is |

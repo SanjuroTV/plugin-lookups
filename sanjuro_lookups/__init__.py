@@ -20,7 +20,7 @@ from . import models  # noqa: F401  (its tables, for the metadata)
 
 NAME = "lookups"
 # The release: `v` and this is its tag.
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 def ctx():
@@ -151,7 +151,7 @@ PLUGIN = Plugin(
         "online": "Asks OMDb and TVmaze about your titles, and downloads posters.",
         "details": "Fills in what’s empty, such as the year, cast and poster.",
     },
-    api="1.3",
+    api="1.4",
     license="Apache-2.0",
     components=COMPONENTS,
     package=__name__,
