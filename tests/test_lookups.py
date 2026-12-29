@@ -22,7 +22,7 @@ from sanjuro_lookups.base import Candidate
 from sanjuro_lookups.client import Client, Failed, Resting
 from sanjuro_lookups.models import LookupProvider, SeriesSource, VideoSource
 from sanjuro_lookups.providers import PROVIDERS
-from tests.conftest import new_client, signup
+from tests.conftest import PASSWORD, new_client, signup
 from tests.library_helpers import add_video
 from tests.queue_helpers import Unstopped
 from tests.test_backup import by_path, make_backup, restore
@@ -454,6 +454,18 @@ def test_looking_a_video_up_by_hand(app, net, admin):
     with app.app_context():
         db = get_db()
         assert db.get(VideoSource, (db.get(Video, video_id).id, "omdb")).filled == ["director"]
+
+
+def test_the_api_has_the_imdb_id(app, admin):
+    """It's under the plugin's name, `null` until a lookup matched the video on OMDb."""
+    with app.app_context(), write_transaction() as db:
+        matched = public_ids.encode("video", _matched(db, "Movies/Alien (1979).mp4", "Alien", "tt0078748").id)
+        other = public_ids.encode("video", add_video(db, "Movies/Ran.mp4", "Ran").id)
+    client = app.test_client()
+    token = client.post("/api/v1/session", json={"identifier": "alice@example.com", "password": PASSWORD}).json["token"]
+    for video, found in ((matched, "tt0078748"), (other, None)):
+        answer = client.get(f"/api/v1/videos/{video}", headers={"Authorization": f"Bearer {token}"}).json
+        assert answer["plugins"]["lookups"] == {"imdb_id": found} and "imdb_id" not in answer["video"]
 
 
 def test_a_resting_provider_is_said_plainly(app, net, admin, monkeypatch):
