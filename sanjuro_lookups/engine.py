@@ -128,7 +128,8 @@ def find_episode(cfg, video, series_refs):
     episode number, then its own record where the list has no description; genres come from the series.
 
     An episode whose number a provider doesn't have may be a special it lists without one (`_special`). Its number is
-    then the library's own, so a further provider's episode with that number is used only when its title agrees."""
+    then the library's own, so another provider's episode with that number, asked before or after, is used only when its
+    title agrees."""
 
     records = []
     special = False
@@ -145,7 +146,8 @@ def find_episode(cfg, video, series_refs):
                 entry = _special(video, provider.specials(client, ref))
                 if entry is None:
                     continue
-                special = special or not records
+                special = True
+                records = [r for r in records if match.same_title(video.title, r.title)]
             if provider.episode_requests and not entry.description:
                 entry = provider.record(client, entry.ref, "episode") or entry
             show = provider.record(client, ref, "series")  # cached: the series job read it

@@ -430,8 +430,9 @@ def test_a_special_without_a_number_is_found_by_its_title(app, net, season, numb
         assert (found.record.description, found.record.year, found.record.genres) == ("A film.", 2003, ["Drama", "Crime"])
 
 
+@pytest.mark.parametrize("order", [("tvmaze", "omdb"), ("omdb", "tvmaze")])
 @pytest.mark.parametrize(("title", "agrees"), [("The Long Stakeout", True), ("Unrelated", False)])
-def test_a_specials_number_isnt_trusted_on_another_provider(app, net, title, agrees):
+def test_a_specials_number_isnt_trusted_on_another_provider(app, net, title, agrees, order):
     net.on("https://api.tvmaze.com/shows/7", {"embed[]": "cast"}, SHOW)
     net.on("https://api.tvmaze.com/shows/7/episodes", {"specials": "1"}, EPISODES + SPECIALS)
     net.on("https://www.omdbapi.com/", {"i": "tt0306414"}, {"Response": "True", "Title": "The Wire", "totalSeasons": "1"})
@@ -444,9 +445,16 @@ def test_a_specials_number_isnt_trusted_on_another_provider(app, net, title, agr
             video = add_video(db, "w.mp4", "The Long Stakeout", kind="episode", series="The Wire", season=1, episode=3)
             video_id = video.id
         refs = {"tvmaze": "7", "omdb": "tt0306414"}
-        found = lookup_engine.find_episode(lookup_config.read(), get_db().get(Video, video_id), refs)
-    assert found.record.ref == "80" and found.record.description == "A film."
+        cfg = lookup_config.read()
+        cfg.order["episode"] = list(order)
+        assert [p.key for p in cfg.providers_for("episode")] == list(order)
+        found = lookup_engine.find_episode(cfg, get_db().get(Video, video_id), refs)
+    # Both when they agree, in their order; the special alone when they don't.
+    refs_found = {"tvmaze": "80", "omdb": "tt0000003"}
+    assert [r.ref for r in found.records] == [refs_found[key] for key in order if agrees or key == "tvmaze"]
     assert found.record.director == (["Ada Example"] if agrees else [])
+    if not agrees:
+        assert (found.record.ref, found.record.description) == ("80", "A film.")
 
 
 def test_a_resting_provider_doesnt_hold_up_the_others(app, net):
