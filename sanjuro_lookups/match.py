@@ -25,6 +25,11 @@ def _forms(title):
     return {fold(title), fold(_ARTICLE.sub("", title))} - {""}
 
 
+def same_title(title, other):
+    """Whether two titles are the same, folded and whatever article they start with."""
+    return bool(_forms(title) & _forms(other))
+
+
 def near(year, other):
     """Whether two years could be the same title's (either missing counts)."""
     return not year or not other or abs(year - other) <= NEAR

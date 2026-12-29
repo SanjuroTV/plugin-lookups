@@ -20,7 +20,7 @@ from . import models  # noqa: F401  (its tables, for the metadata)
 
 NAME = "lookups"
 # The release: `v` and this is its tag.
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def ctx():
