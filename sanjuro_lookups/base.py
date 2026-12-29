@@ -94,6 +94,10 @@ class Provider:
         """`{(season, episode): Record}` for a series; records may lack descriptions (`episode_requests`)."""
         raise NotImplementedError
 
+    def specials(self, client, ref):
+        """A series' specials that have no episode number, as records with the season they're listed in."""
+        return []
+
     def classify(self, status, body):
         """What a response means beyond its HTTP status: None (as usual), "not_found", "throttled", "key"."""
         return None

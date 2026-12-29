@@ -113,11 +113,25 @@ def fetch_poster(record):
     return Client(get(record.provider)).image(record.poster)
 
 
+def _special(video, specials):
+    """The one special with the video's title, listed in its season (in any, for a video in season 0), or None."""
+    found = [
+        record
+        for record in specials
+        if video.season_no in (0, record.season) and match.same_title(video.title, record.title)
+    ]
+    return found[0] if len(found) == 1 else None
+
+
 def find_episode(cfg, video, series_refs):
     """An episode through its series' matches (`{provider: ref}`): each provider's episode list, by season and
-    episode number, then its own record where the list has no description; genres come from the series."""
+    episode number, then its own record where the list has no description; genres come from the series.
+
+    An episode whose number a provider doesn't have may be a special it lists without one (`_special`). Its number is
+    then the library's own, so a further provider's episode with that number is used only when its title agrees."""
 
     records = []
+    special = False
     for provider in cfg.providers_for("episode"):
         ref = series_refs.get(provider.key)
         if ref is None:
@@ -125,8 +139,13 @@ def find_episode(cfg, video, series_refs):
         try:
             client = Client(provider)
             entry = provider.episodes(client, ref).get((video.season_no, video.episode_no))
+            if special and entry is not None and not match.same_title(video.title, entry.title):
+                entry = None
             if entry is None:
-                continue
+                entry = _special(video, provider.specials(client, ref))
+                if entry is None:
+                    continue
+                special = special or not records
             if provider.episode_requests and not entry.description:
                 entry = provider.record(client, entry.ref, "episode") or entry
             show = provider.record(client, ref, "series")  # cached: the series job read it

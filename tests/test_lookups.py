@@ -380,7 +380,7 @@ def test_a_series_then_its_episodes(app, net):
     turn_on(app)
     net.on("https://api.tvmaze.com/search/shows", {"q": "The Wire"}, [{"score": 1, "show": SHOW}])
     net.on("https://api.tvmaze.com/shows/7", {"embed[]": "cast"}, SHOW)
-    net.on("https://api.tvmaze.com/shows/7/episodes", {}, EPISODES)
+    net.on("https://api.tvmaze.com/shows/7/episodes", {"specials": "1"}, EPISODES)
     with app.app_context(), write_transaction() as db:
         walk.start(db)
     with app.app_context():
@@ -397,6 +397,56 @@ def test_a_series_then_its_episodes(app, net):
         assert meta.values_of(db, [two.id])[two.id]["genre"] == ["Crime", "Drama"]
     # Every TVmaze request is in the cache: the whole series cost three.
     assert sum("tvmaze" in url for url, _params in net.sent) == 3
+
+
+SPECIALS = [
+    {"id": 80, "season": 1, "number": None, "type": "significant_special", "name": "The Long Stakeout", "summary": "<p>A film.</p>", "airdate": "2003-01-05"},
+    {"id": 81, "season": 1, "number": None, "type": "insignificant_special", "name": "Twice", "summary": "<p>One.</p>", "airdate": "2003-01-06"},
+    {"id": 82, "season": 1, "number": None, "type": "insignificant_special", "name": "Twice", "summary": "<p>Two.</p>", "airdate": "2003-01-07"},
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("season", "number", "title", "ref"),
+    [
+        (1, 3, "The Long Stakeout", "80"),  # a number of the library's own
+        (1, 3, "long stakeout", "80"),
+        (0, 1, "The Long Stakeout", "80"),  # kept with the specials
+        (2, 1, "The Long Stakeout", None),  # another season's
+        (1, 2, "The Long Stakeout", "71"),  # an episode has the number: it's that one
+        (1, 3, "Something Else", None),
+        (1, 3, "Twice", None),  # two have the title
+    ],
+)
+def test_a_special_without_a_number_is_found_by_its_title(app, net, season, number, title, ref):
+    net.on("https://api.tvmaze.com/shows/7", {"embed[]": "cast"}, SHOW)
+    net.on("https://api.tvmaze.com/shows/7/episodes", {"specials": "1"}, EPISODES + SPECIALS)
+    with app.app_context():
+        with write_transaction() as db:
+            video_id = add_video(db, "w.mp4", title, kind="episode", series="The Wire", season=season, episode=number).id
+        found = lookup_engine.find_episode(lookup_config.read(), get_db().get(Video, video_id), {"tvmaze": "7"})
+    assert (found.record.ref if found.record else None) == ref
+    if ref == "80":
+        assert (found.record.description, found.record.year, found.record.genres) == ("A film.", 2003, ["Drama", "Crime"])
+
+
+@pytest.mark.parametrize(("title", "agrees"), [("The Long Stakeout", True), ("Unrelated", False)])
+def test_a_specials_number_isnt_trusted_on_another_provider(app, net, title, agrees):
+    net.on("https://api.tvmaze.com/shows/7", {"embed[]": "cast"}, SHOW)
+    net.on("https://api.tvmaze.com/shows/7/episodes", {"specials": "1"}, EPISODES + SPECIALS)
+    net.on("https://www.omdbapi.com/", {"i": "tt0306414"}, {"Response": "True", "Title": "The Wire", "totalSeasons": "1"})
+    listing = {"Response": "True", "Episodes": [{"Title": title, "Episode": "3", "imdbID": "tt0000003", "Released": "2003-01-05"}]}
+    net.on("https://www.omdbapi.com/", {"i": "tt0306414", "Season": 1}, listing)
+    record = {**ALIEN, "Title": title, "imdbID": "tt0000003", "Type": "episode", "Director": "Ada Example"}
+    net.on("https://www.omdbapi.com/", {"i": "tt0000003", "plot": "full"}, record)
+    with app.app_context():
+        with write_transaction() as db:
+            video = add_video(db, "w.mp4", "The Long Stakeout", kind="episode", series="The Wire", season=1, episode=3)
+            video_id = video.id
+        refs = {"tvmaze": "7", "omdb": "tt0306414"}
+        found = lookup_engine.find_episode(lookup_config.read(), get_db().get(Video, video_id), refs)
+    assert found.record.ref == "80" and found.record.description == "A film."
+    assert found.record.director == (["Ada Example"] if agrees else [])
 
 
 def test_a_resting_provider_doesnt_hold_up_the_others(app, net):
@@ -786,7 +836,7 @@ def test_a_series_lookup_is_reviewed_field_by_field(app, net, admin, poster_imag
     show = {**SHOW, "image": {"original": SHOW_POSTER}}
     net.on("https://api.tvmaze.com/search/shows", {"q": "The Wire"}, [{"score": 1, "show": show}])
     net.on("https://api.tvmaze.com/shows/7", {"embed[]": "cast"}, show)
-    net.on("https://api.tvmaze.com/shows/7/episodes", {}, EPISODES)
+    net.on("https://api.tvmaze.com/shows/7/episodes", {"specials": "1"}, EPISODES)
     with app.app_context():
         ref = public_ids.encode("series", series_id)
     page = admin.get(f"/plugins/lookups/series/{ref}").data.decode()
@@ -822,7 +872,7 @@ def _wire(app, net, episodes=2):
     """The Wire with its episodes, and TVmaze knowing it. Returns `(series id, [video ids])`."""
     net.on("https://api.tvmaze.com/search/shows", {"q": "The Wire"}, [{"score": 1, "show": SHOW}])
     net.on("https://api.tvmaze.com/shows/7", {"embed[]": "cast"}, SHOW)
-    net.on("https://api.tvmaze.com/shows/7/episodes", {}, EPISODES)
+    net.on("https://api.tvmaze.com/shows/7/episodes", {"specials": "1"}, EPISODES)
     with app.app_context(), write_transaction() as db:
         made = [add_video(db, f"w{i}.mp4", f"S01E0{i}", kind="episode", series="The Wire", season=1, episode=i) for i in range(1, episodes + 1)]
         return made[0].series_id, [v.id for v in made]

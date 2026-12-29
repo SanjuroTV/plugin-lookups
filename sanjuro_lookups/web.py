@@ -293,7 +293,7 @@ def _record_for(db, video, args):
             return None, "Its series isn’t matched yet: look the series up first."
         db.rollback()
         found = lookup_engine.find_episode(cfg, video, refs)
-        return found.record, None if found.record else "Its series has no episode with this season and number."
+        return found.record, None if found.record else "Its series has no episode with this season and number, and no special with this title."
     provider = provider_named(args.get("provider", ""))
     ref = args.get("ref", "")
     if provider is None or not ref:

@@ -1,8 +1,8 @@
 """TVmaze (tvmaze.com): series and episodes. No key; 20 requests per 10 seconds per address, HTTP 429 beyond.
 
 - `/search/shows?q=`: shows by name; `/lookup/shows?imdb=tt…`: a show by its IMDb id;
-  `/shows/{id}?embed[]=cast`: one show and its cast; `/shows/{id}/episodes`: every episode, with summaries, in
-  one request.
+  `/shows/{id}?embed[]=cast`: one show and its cast; `/shows/{id}/episodes?specials=1`: every episode and
+  special, with summaries, in one request. Specials have a season and no number.
 - Summaries are HTML; they're turned into plain text.
 """
 
@@ -91,13 +91,14 @@ class Tvmaze(Provider):
             ids={"imdb": imdb} if imdb else {},
         )
 
-    def episodes(self, client, ref):
-        found = {}
-        for item in client.json(f"{URL}/shows/{ref}/episodes") or []:
+    def _listing(self, client, ref):
+        """Every episode and special TVmaze has for a show, as `(numbered, record)`. One request, kept."""
+        for item in client.json(f"{URL}/shows/{ref}/episodes", {"specials": "1"}) or []:
             season, number = item.get("season"), item.get("number")
-            if not isinstance(season, int) or not isinstance(number, int):
-                continue  # specials have no number
-            found[(season, number)] = Record(
+            if not isinstance(season, int):
+                continue
+            numbered = isinstance(number, int) and item.get("type", "regular") == "regular"
+            yield numbered, Record(
                 provider=self.key,
                 ref=str(item.get("id", "")),
                 kind="episode",
@@ -105,6 +106,11 @@ class Tvmaze(Provider):
                 year=year_of(item.get("airdate")),
                 description=plain(item.get("summary")),
                 season=season,
-                episode=number,
+                episode=number if numbered else None,
             )
-        return found
+
+    def episodes(self, client, ref):
+        return {(r.season, r.episode): r for numbered, r in self._listing(client, ref) if numbered}
+
+    def specials(self, client, ref):
+        return [r for numbered, r in self._listing(client, ref) if not numbered]
