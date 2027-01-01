@@ -1,8 +1,8 @@
 """The backfill walk: queue every movie and episode with no match yet (and every other video, with that switch on),
-when lookups are turned on or an admin asks (Library → Lookups → Settings).
+once when automatic lookups are first on, and again when they're turned on or an admin asks (Library → Lookups → Settings).
 Approved by the maintainer (Sanjuro’s docs/plans/2026-11-30-22-06-44-metadata-lookups.md, "Table scans and approvals"): the
 core walks `videos` by primary key in batches of `BATCH`, off the request path, `TURN` batches per turn of the queue
-(`plugin_api.queue.Walk`, `every="asked"`; its cursor is the core's, so a walk carries on after a restart). Each
+(`plugin_api.queue.Walk`, `every="once"`: a server that went through its library before doesn't again; its cursor is the core's, so a walk carries on after a restart). Each
 batch reads its videos by primary key `IN (...)`, their `work_sources` and jobs by `video_id IN (...)`, and their
 series by primary key `IN (...)` (to queue episodes of series someone watched first).
 """

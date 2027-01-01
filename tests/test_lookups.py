@@ -151,6 +151,13 @@ def turn_off(app):
         lookup_config.save(db, cfg)
 
 
+def walked(app):
+    """Its library was gone through already, as on a server that's had lookups on for a while."""
+    with app.app_context(), write_transaction() as db:
+        walks.restart(db, KEY, QUEUE.walks[0])
+        walks._row(db, KEY, QUEUE.walks[0]).active = False
+
+
 def provider_row(app, key):
     with app.app_context():
         return get_db().get(LookupProvider, key)
@@ -1033,6 +1040,26 @@ def test_its_line_on_plugins_manage(app):
     assert "Nothing waiting · automatic lookups off" in new_client(app, "alice").get("/admin/plugins").data.decode()
 
 
+def test_what_was_in_the_library_before_is_looked_up_once(app, net):
+    """Installed onto a library, or a server whose settings were never saved: nobody has to press anything."""
+    _series, episodes = _wire(app, net)
+    with app.app_context():
+        while turn() != "empty":
+            pass
+        assert [get_db().get(Video, v).title for v in episodes] == ["The Target", "The Detail"]
+        with write_transaction() as db:
+            add_video(db, "heat.mp4", "Heat", year=1995)
+        assert turn() == "empty" and jobs(get_db()) == []  # not a second time
+
+
+def test_a_library_that_was_gone_through_isnt_again(app, net):
+    """As a server with lookups on has it from before: the walk's row is there, and done."""
+    walked(app)
+    _wire(app, net)
+    with app.app_context():
+        assert turn() == "empty" and jobs(get_db()) == []
+
+
 def test_a_new_server_looks_up_what_a_scan_finds(app, net):
     """Nobody has opened the settings."""
     _series, episodes = _wire(app, net)
@@ -1055,7 +1082,7 @@ def _until_idle():
         found.append(outcome)
 
 
-@pytest.mark.parametrize("why", ["no key", "limit"])
+@pytest.mark.parametrize("why", ["no key", "limit", "off", "refused"])
 def test_what_cant_be_looked_up_goes_to_the_end(app, net, monkeypatch, why):
     """120 movies before one series: more than the 50 jobs the core looks at."""
     if why == "no key":
@@ -1063,7 +1090,11 @@ def test_what_cant_be_looked_up_goes_to_the_end(app, net, monkeypatch, why):
     else:
         with app.app_context(), write_transaction() as db:
             row = lookup_client.state(db, "omdb")
-            row.blocked_until, row.block_reason = utcnow() + timedelta(hours=5), "budget"
+            row.enabled = why != "off"
+            if why == "refused":
+                row.block_reason = "key"
+            elif why == "limit":
+                row.blocked_until, row.block_reason = utcnow() + timedelta(hours=5), "budget"
     with app.app_context(), write_transaction() as db:
         movies = [add_video(db, f"m{i}.mp4", f"Movie {i}", year=1990).id for i in range(120)]
     _series, episodes = _wire(app, net)
@@ -1082,7 +1113,8 @@ def test_what_cant_be_looked_up_goes_to_the_end(app, net, monkeypatch, why):
         monkeypatch.setenv(KEY_VARIABLE, "test-key")
     else:
         with app.app_context(), write_transaction() as db:
-            lookup_client.state(db, "omdb").blocked_until = utcnow() - timedelta(minutes=1)
+            row = lookup_client.state(db, "omdb")
+            row.enabled, row.block_reason, row.blocked_until = True, None, None
     with app.app_context():
         assert turn() == "no_match" and status().queued == 119
 
@@ -1093,6 +1125,16 @@ def test_the_runner_looks_again_soon_after_moving_some(app, net, monkeypatch):
         with write_transaction() as db:
             signals.on_new_videos(db, [add_video(db, f"m{i}.mp4", f"Movie {i}", year=1990).id for i in range(60)])
         assert [runner.turn(app, KEY) for _ in range(3)] == [5, 5, runner.EMPTY_S]
+
+
+def test_a_short_pause_moves_nothing(app, net):
+    with app.app_context():
+        with write_transaction() as db:
+            row = lookup_client.state(db, "omdb")
+            row.blocked_until, row.block_reason = utcnow() + timedelta(minutes=2), "throttled"
+            signals.on_new_videos(db, [add_video(db, "alien.mp4", "Alien", year=1979).id])
+        _until_idle()
+        assert [j.tier for j in jobs(get_db())] == [0]
 
 
 def test_what_someone_put_in_front_stays_there(app, net, monkeypatch):
@@ -1195,6 +1237,7 @@ def test_fill_new_fields_reads_the_kept_answers(app, net):
         nothing = add_video(db, "plain.mp4", "Plain", values={"director": ["Ridley Scott"]})
         ids = {"carrie": carrie.id, "pilot": pilot.id, "gone": gone.id, "nothing": nothing.id}
     net.on(OMDB_URL, {"i": "tt0000009", "plot": "full"}, {**CARRIE, "Title": "Gone", "imdbID": "tt0000009", "Writer": "A Writer"})
+    walked(app)
     turn_on(app)
     with app.app_context():
         assert _turns() == ["filled", "filled", "filled"]
@@ -1252,6 +1295,7 @@ def test_fill_new_fields_mends_directors_from_the_answer(app, net):
         kept = _matched(db, "carrie.mp4", "Carrie", "tt0074285", answer=CARRIE,
                         values={**full, "director": ["Sammy Davis, Jr."], "cast": ["Penn & Teller"]}).id  # fmt: skip
         alone = add_video(db, "plain.mp4", "Plain", values={"director": ["Bill Hobin, Michael Ross"]}).id
+    walked(app)
     turn_on(app)
     with app.app_context():
         assert _turns() == ["filled", "filled"]
