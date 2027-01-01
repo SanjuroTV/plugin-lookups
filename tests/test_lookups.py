@@ -1044,6 +1044,30 @@ def test_a_new_server_looks_up_what_a_scan_finds(app, net):
         assert [get_db().get(Video, v).title for v in episodes] == ["The Target", "The Detail"]
 
 
+def test_movies_arent_queued_without_a_key(app, net, admin, monkeypatch):
+    """Nothing could look them up, and 50 of them would keep TVmaze from its turn. They're queued once there's a key."""
+    monkeypatch.delenv(KEY_VARIABLE)
+    with app.app_context(), write_transaction() as db:
+        movies = [add_video(db, f"m{i}.mp4", f"Movie {i}", year=1990).id for i in range(60)]
+    _series, episodes = _wire(app, net)
+    with app.app_context():
+        with write_transaction() as db:
+            signals.on_new_videos(db, movies + episodes)
+            walk.start(db)
+        while turn() != "empty":
+            pass
+        assert [get_db().get(Video, v).title for v in episodes] == ["The Target", "The Detail"]
+        assert status().queued == 0 and not [u for u, _ in net.sent if "omdbapi" in u]
+    form = {"enabled": "1", "omdb_enabled": "1", "tvmaze_enabled": "1"}
+    admin.post("/plugins/lookups/settings", data=form)
+    with app.app_context():
+        assert not queue.handle().walking(get_db(), walk.NAME)  # saving something else doesn't go through the library
+    admin.post("/plugins/lookups/settings", data={**form, "omdb_key": "typed"})
+    with app.app_context():
+        assert queue.handle().walking(get_db(), walk.NAME)
+        assert turn() == "no_match" and status().queued == 59
+
+
 def test_a_server_that_turned_them_off_keeps_them_off(app, net):
     turn_off(app)
     with app.app_context(), write_transaction() as db:

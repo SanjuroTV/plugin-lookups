@@ -18,7 +18,8 @@ else about the server is sent. With **Automatic lookups** off, nothing is sent u
 
 In Sanjuro, an admin installs it from **Library → Plugins → Browse**. TVmaze needs no key, and covers series. Movies need a
 free key from OMDb: put it in **Lookups → Settings**, or give it to the server as `SANJURO_PLUGIN_LOOKUPS_OMDB_KEY`. The old
-name, `SANJURO_OMDB_KEY`, works until version 2.
+name, `SANJURO_OMDB_KEY`, works until version 2. Without a key, movies aren't queued. They are once a key is put in the settings. After giving
+it to the server, press **Queue everything with no match** there.
 
 What the providers give has terms of its own: TVmaze's is under CC BY-SA, and OMDb's under CC BY-NC, so not for commercial use.
 

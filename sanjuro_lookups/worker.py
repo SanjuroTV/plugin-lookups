@@ -39,6 +39,19 @@ def providers_state(db, now):
     return found
 
 
+def unanswerable(db, cfg):
+    """The kinds of video that can't be looked up until an admin does something: the provider asked first for them has no key,
+    had it refused or is off. They aren't queued: the core looks at 50 jobs from the head, so that many of them would keep
+    the others from their turn. One read of the providers."""
+    rest = providers_state(db, utcnow())
+    found = set()
+    for kind in (*lookup_config.KINDS, lookup_config.OTHER_KIND):
+        providers = cfg.providers_for("movie" if kind == lookup_config.OTHER_KIND else kind)
+        if providers and providers[0].key in rest and rest[providers[0].key] is None:
+            found.add(kind)
+    return found
+
+
 def ready(ctx, db, jobs):
     """`{job id: until, or False}` for the jobs whose first provider rests: one read of the providers, and the
     jobs' videos by primary key `IN (...)`."""
