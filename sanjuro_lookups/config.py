@@ -1,6 +1,6 @@
 """Lookup settings, the plugin's own (`ctx.settings`, read in one statement); each provider's own (its key, its
 budget, on or off) are in `lookup_providers`. `enabled` is the switch for automatic lookups: looking a video up by
-hand works whenever the plugin is on."""
+hand works whenever the plugin is on. It's on until someone turns it off."""
 
 import json
 from dataclasses import dataclass, field
@@ -28,7 +28,7 @@ KIND_LABELS = {"movie": "Movies", "series": "Series", "episode": "Episodes"}
 
 @dataclass
 class Config:
-    enabled: bool = False
+    enabled: bool = True
     order: dict = field(default_factory=lambda: {k: list(v) for k, v in DEFAULT_ORDER.items()})
     fill: dict = field(default_factory=lambda: dict(DEFAULT_FILL))
     # Look up other videos too (home videos, clips…). Off by default; while off they're never looked up.
@@ -56,7 +56,7 @@ def clean_order(data):
 
 def load(db):
     found = ctx().settings.many(db, KEYS)
-    config = Config(enabled=found.get(ENABLED) == "true", other=found.get(OTHER) == "true")
+    config = Config(enabled=found.get(ENABLED) != "false", other=found.get(OTHER) == "true")
     try:
         config.order = clean_order(json.loads(found.get(ORDER) or "null"))
     except ValueError:

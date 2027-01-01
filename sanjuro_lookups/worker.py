@@ -1,6 +1,6 @@
 """What the lookup queue needs of Lookups besides `engine.process`: which jobs may run now (`ready`: the first
-provider each one's kind asks isn't resting, so a resting OMDb doesn't hold up TVmaze's series; the core looks at
-50 jobs from the head), and once a day pruning the providers' cache (`daily`). The core runs the queue any time of
+provider each one's kind asks isn't resting, so a resting OMDb doesn't hold up TVmaze's series. The core looks at
+50 jobs from the head, so those whose provider won't be back in a moment go to the end of the queue), and once a day pruning the providers' cache (`daily`). The core runs the queue any time of
 day, one job a turn (`plugin_api.queue`); providers pace themselves (`lookups.client`).
 
 `flask plugins run lookups` takes one turn by hand, as under `bin/dev`.
@@ -9,12 +9,14 @@ day, one job a turn (`plugin_api.queue`); providers pace themselves (`lookups.cl
 from sqlalchemy import select
 
 from sanjuro.plugin_api.models import Video, utcnow
-from sanjuro.plugin_api.queue import ASKED
+from sanjuro.plugin_api.queue import ASKED, MOVED
 from . import client as lookup_client, config as lookup_config, queue
 from .models import LookupProvider
 from .providers import PROVIDERS
 
 LOOK_AHEAD = 50
+# The queue's second tier (`Queue.tiers`): after everything in the first.
+LAST = 1
 
 
 def providers_state(db, now):
@@ -39,15 +41,24 @@ def providers_state(db, now):
     return found
 
 
+def cant_ask(db, rest):
+    """Of the resting providers, those that won't be back in a moment: with no key, a refused one, turned off, or at the day's limit.
+    What needs them goes to the end of the queue. One that only asked for a pause keeps its jobs in place."""
+    limited = set(db.scalars(select(LookupProvider.key).where(LookupProvider.key.in_(list(rest)), LookupProvider.block_reason.in_(("budget", "limit")))))
+    return {key for key, until in rest.items() if until is None or key in limited}
+
+
 def ready(ctx, db, jobs):
     """`{job id: until, or False}` for the jobs whose first provider rests: one read of the providers, and the
-    jobs' videos by primary key `IN (...)`."""
+    jobs' videos by primary key `IN (...)`. Those that can't be asked about (`cant_ask`) are moved to the end, once each,
+    unless someone put them in front."""
     now = utcnow()
     cfg = lookup_config.load(db)
     rest = providers_state(db, now)
+    cant = cant_ask(db, rest) if rest else set()
     video_ids = [j.subject for j in jobs if j.kind == "video"]
     kinds = dict(db.execute(select(Video.id, Video.kind).where(Video.id.in_(video_ids))).all()) if video_ids else {}
-    held = {}
+    held, last = {}, {}
     for job in jobs:
         if job.checkpoint or job.reason == "fill":
             continue  # queuing a matched series' episodes needs no provider; filling new fields reads a kept answer
@@ -57,6 +68,11 @@ def ready(ctx, db, jobs):
         if providers and providers[0].key in rest:
             until = rest[providers[0].key]
             held[job.id] = until if until is not None else False
+            if providers[0].key in cant and job.tier != LAST and job.reason not in (MOVED, ASKED):
+                last.setdefault(job.kind, {})[job.subject] = LAST
+                held[job.id] = now  # others are at the head now: look again at once
+    for kind, tiers in last.items():
+        queue.handle().retier(db, tiers, kind=kind)
     return held
 
 

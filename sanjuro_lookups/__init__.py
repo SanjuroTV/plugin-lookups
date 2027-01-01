@@ -20,7 +20,7 @@ from . import models  # noqa: F401  (its tables, for the metadata)
 
 NAME = "lookups"
 # The release: `v` and this is its tag.
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 
 def ctx():
@@ -77,6 +77,8 @@ QUEUE = Queue(
     describe=_lazy("web", "describe"),
     outcome=_lazy("web", "outcome_text"),
     reasons=_reasons(),
+    # What waits for its provider's key, its switch or its next day goes after everything else (`worker.ready`).
+    tiers=("", "Waiting for its provider"),
     when="anytime",
     ready=_lazy("worker", "ready"),
     lookahead=50,
@@ -86,7 +88,7 @@ QUEUE = Queue(
     off_text="Automatic lookups are off; what you ask for is still looked up.",
     daily=_lazy("worker", "daily"),
     walks=(
-        Walk("videos", "videos", "walk", _lazy("walk", "rows"), batch=500, per_turn=4, every="asked"),
+        Walk("videos", "videos", "walk", _lazy("walk", "rows"), batch=500, per_turn=4, every="once"),
         Walk("fill", "videos", "fill", _lazy("fill", "rows"), batch=500, per_turn=4, every="once",
              version=_lazy("fill", "version"), again=True),
     ),  # fmt: skip
