@@ -7,7 +7,8 @@ poster.
 - **Only what's empty is filled.** Anything else is shown beside what's there now, for someone to choose. A field a person
   changes is theirs from then on.
 - **By hand:** **Look up…** on a video's edit page, **Look up this series…** on a series, or the videos ticked in **Metadata**.
-- **Automatic lookups** go through the library once, and then look up what each scan finds. Turn them off in **Lookups → Settings**.
+- **Automatic lookups**, on to begin with, look up what each scan finds. Turning them on again goes through the library first. The switch is in
+  **Lookups → Settings**.
 - When there's more than one close match, it waits in **Needs a choice** on the queue's page.
 
 It sends the titles and years it looks up, and the providers' own ids, to those two services, and downloads posters. Nothing

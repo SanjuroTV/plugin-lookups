@@ -151,13 +151,6 @@ def turn_off(app):
         lookup_config.save(db, cfg)
 
 
-def walked(app):
-    """The library was gone through already, as on a server that's had lookups on for a while."""
-    with app.app_context(), write_transaction() as db:
-        walks.restart(db, KEY, QUEUE.walks[0])
-        walks._row(db, KEY, QUEUE.walks[0]).active = False
-
-
 def provider_row(app, key):
     with app.app_context():
         return get_db().get(LookupProvider, key)
@@ -550,6 +543,7 @@ def test_a_resting_provider_is_said_plainly(app, net, admin, monkeypatch):
 
 
 def test_administration_metadata(app, net, admin, monkeypatch):
+    turn_off(app)
     alien(app)
     page = admin.get("/plugins/lookups/settings").data.decode()
     assert "Automatic lookups" in page and KEY_VARIABLE in page and "TVmaze" in page
@@ -1039,42 +1033,15 @@ def test_its_line_on_plugins_manage(app):
     assert "Nothing waiting · automatic lookups off" in new_client(app, "alice").get("/admin/plugins").data.decode()
 
 
-def test_a_new_server_looks_up_its_library_by_itself(app, net):
-    """Nobody has opened the settings. What's there when it's installed is gone through once, and a scan's new videos are queued."""
+def test_a_new_server_looks_up_what_a_scan_finds(app, net):
+    """Nobody has opened the settings."""
     _series, episodes = _wire(app, net)
     with app.app_context():
+        with write_transaction() as db:
+            signals.on_new_videos(db, episodes)
         while turn() != "empty":
             pass
         assert [get_db().get(Video, v).title for v in episodes] == ["The Target", "The Detail"]
-        with write_transaction() as db:
-            heat = add_video(db, "heat.mp4", "Heat", year=1995).id
-        assert turn() == "empty"  # the library isn't gone through again
-        with write_transaction() as db:
-            signals.on_new_videos(db, [heat])
-        assert [(j.subject, j.reason) for j in jobs(get_db())] == [(heat, "new")]
-
-
-@pytest.mark.parametrize("found_by", ["walk", "scan"])
-def test_movies_waiting_for_a_key_dont_hold_up_series(app, net, monkeypatch, found_by):
-    """More of them than the jobs the core looks at, and all before the series."""
-    monkeypatch.delenv(KEY_VARIABLE)
-    with app.app_context(), write_transaction() as db:
-        movies = [add_video(db, f"m{i}.mp4", f"Movie {i}", year=1990).id for i in range(60)]
-    _series, episodes = _wire(app, net)
-    if found_by == "scan":
-        walked(app)
-        with app.app_context(), write_transaction() as db:
-            signals.on_new_videos(db, movies + episodes)
-    with app.app_context():
-        while turn() != "empty":
-            pass
-        assert [get_db().get(Video, v).title for v in episodes] == ["The Target", "The Detail"]
-        assert status().queued == 60 and not [u for u, _ in net.sent if "omdbapi" in u]
-    # With a key they carry on by themselves.
-    monkeypatch.setenv(KEY_VARIABLE, "test-key")
-    with app.app_context():
-        assert turn() == "no_match" and status().queued == 59
-    assert [u for u, _ in net.sent if "omdbapi" in u]
 
 
 def test_a_server_that_turned_them_off_keeps_them_off(app, net):
@@ -1168,7 +1135,6 @@ def test_fill_new_fields_reads_the_kept_answers(app, net):
         nothing = add_video(db, "plain.mp4", "Plain", values={"director": ["Ridley Scott"]})
         ids = {"carrie": carrie.id, "pilot": pilot.id, "gone": gone.id, "nothing": nothing.id}
     net.on(OMDB_URL, {"i": "tt0000009", "plot": "full"}, {**CARRIE, "Title": "Gone", "imdbID": "tt0000009", "Writer": "A Writer"})
-    walked(app)
     turn_on(app)
     with app.app_context():
         assert _turns() == ["filled", "filled", "filled"]
@@ -1226,7 +1192,6 @@ def test_fill_new_fields_mends_directors_from_the_answer(app, net):
         kept = _matched(db, "carrie.mp4", "Carrie", "tt0074285", answer=CARRIE,
                         values={**full, "director": ["Sammy Davis, Jr."], "cast": ["Penn & Teller"]}).id  # fmt: skip
         alone = add_video(db, "plain.mp4", "Plain", values={"director": ["Bill Hobin, Michael Ross"]}).id
-    walked(app)
     turn_on(app)
     with app.app_context():
         assert _turns() == ["filled", "filled"]

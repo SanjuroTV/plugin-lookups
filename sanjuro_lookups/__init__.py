@@ -86,7 +86,7 @@ QUEUE = Queue(
     off_text="Automatic lookups are off; what you ask for is still looked up.",
     daily=_lazy("worker", "daily"),
     walks=(
-        Walk("videos", "videos", "walk", _lazy("walk", "rows"), batch=500, per_turn=4, every="once"),
+        Walk("videos", "videos", "walk", _lazy("walk", "rows"), batch=500, per_turn=4, every="asked"),
         Walk("fill", "videos", "fill", _lazy("fill", "rows"), batch=500, per_turn=4, every="once",
              version=_lazy("fill", "version"), again=True),
     ),  # fmt: skip
@@ -148,7 +148,7 @@ PLUGIN = Plugin(
     version=VERSION,
     description="Fills in what videos are, from OMDb and TVmaze.",
     in_short={
-        "online": "Asks OMDb and TVmaze about your titles by itself, and downloads posters.",
+        "online": "Asks OMDb and TVmaze about your titles, and downloads posters.",
         "details": "Fills in what’s empty, such as the year, cast and poster.",
     },
     api="1.4",
