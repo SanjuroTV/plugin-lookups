@@ -39,6 +39,18 @@ def providers_state(db, now):
     return found
 
 
+def stuck_kinds(db, cfg):
+    """The kinds of video that wait for an admin before they can be looked up: their first provider has no key, had it refused or
+    is off. One read of the providers."""
+    rest = providers_state(db, utcnow())
+    stuck = set()
+    for kind in (*lookup_config.KINDS, lookup_config.OTHER_KIND):
+        providers = cfg.providers_for("movie" if kind == lookup_config.OTHER_KIND else kind)
+        if providers and providers[0].key in rest and rest[providers[0].key] is None:
+            stuck.add(kind)
+    return stuck
+
+
 def ready(ctx, db, jobs):
     """`{job id: until, or False}` for the jobs whose first provider rests: one read of the providers, and the
     jobs' videos by primary key `IN (...)`."""

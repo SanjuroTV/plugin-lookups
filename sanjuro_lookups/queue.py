@@ -20,6 +20,9 @@ REASONS = (
     Reason("fill", "New fields"),
     Reason("library", "Library"),
     Reason("other", "Other video"),
+    # Nobody can answer these yet: OMDb without a key, which is all that movies have. They come last, or the 50 jobs that the
+    # core looks at from the head would all be movies, and TVmaze would never get to the series.
+    Reason("stuck", "Waiting for its provider"),
 )
 # Tries before a job that keeps failing is given up ("couldn't look up"), and how long it waits between them.
 ATTEMPTS = 3
