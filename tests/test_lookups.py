@@ -1044,28 +1044,64 @@ def test_a_new_server_looks_up_what_a_scan_finds(app, net):
         assert [get_db().get(Video, v).title for v in episodes] == ["The Target", "The Detail"]
 
 
-def test_movies_arent_queued_without_a_key(app, net, admin, monkeypatch):
-    """Nothing could look them up, and 50 of them would keep TVmaze from its turn. They're queued once there's a key."""
-    monkeypatch.delenv(KEY_VARIABLE)
+def _until_idle():
+    """Turns until nothing can run: a turn that only moved jobs to the end says "resting", and the next looks again."""
+    found = []
+    while True:
+        before = [(j.subject, j.tier) for j in jobs(get_db())]
+        outcome = turn()
+        if outcome in ("empty", "resting") and [(j.subject, j.tier) for j in jobs(get_db())] == before:
+            return found
+        found.append(outcome)
+
+
+@pytest.mark.parametrize("why", ["no key", "limit"])
+def test_what_cant_be_looked_up_goes_to_the_end(app, net, monkeypatch, why):
+    """120 movies before one series: more than the 50 jobs the core looks at."""
+    if why == "no key":
+        monkeypatch.delenv(KEY_VARIABLE)
+    else:
+        with app.app_context(), write_transaction() as db:
+            row = lookup_client.state(db, "omdb")
+            row.blocked_until, row.block_reason = utcnow() + timedelta(hours=5), "budget"
     with app.app_context(), write_transaction() as db:
-        movies = [add_video(db, f"m{i}.mp4", f"Movie {i}", year=1990).id for i in range(60)]
+        movies = [add_video(db, f"m{i}.mp4", f"Movie {i}", year=1990).id for i in range(120)]
     _series, episodes = _wire(app, net)
     with app.app_context():
         with write_transaction() as db:
-            signals.on_new_videos(db, movies + episodes)
-            walk.start(db)
-        while turn() != "empty":
-            pass
+            signals.on_new_videos(db, movies)
+            signals.on_new_videos(db, episodes)
+        _until_idle()
         assert [get_db().get(Video, v).title for v in episodes] == ["The Target", "The Detail"]
-        assert status().queued == 0 and not [u for u, _ in net.sent if "omdbapi" in u]
-    form = {"enabled": "1", "omdb_enabled": "1", "tvmaze_enabled": "1"}
-    admin.post("/plugins/lookups/settings", data=form)
+        waiting = jobs(get_db())
+        assert [j.subject for j in waiting] == movies[: len(waiting)] and {j.tier for j in waiting} == {1}  # in the order they had
+        assert status().queued == 120 and not [u for u, _ in net.sent if "omdbapi" in u]
+        assert _until_idle() == []  # and there they stay, without being moved again
+    # Once it can be asked, they carry on by themselves.
+    if why == "no key":
+        monkeypatch.setenv(KEY_VARIABLE, "test-key")
+    else:
+        with app.app_context(), write_transaction() as db:
+            lookup_client.state(db, "omdb").blocked_until = utcnow() - timedelta(minutes=1)
     with app.app_context():
-        assert not queue.handle().walking(get_db(), walk.NAME)  # saving something else doesn't go through the library
-    admin.post("/plugins/lookups/settings", data={**form, "omdb_key": "typed"})
+        assert turn() == "no_match" and status().queued == 119
+
+
+def test_the_runner_looks_again_soon_after_moving_some(app, net, monkeypatch):
+    monkeypatch.delenv(KEY_VARIABLE)
     with app.app_context():
-        assert queue.handle().walking(get_db(), walk.NAME)
-        assert turn() == "no_match" and status().queued == 59
+        with write_transaction() as db:
+            signals.on_new_videos(db, [add_video(db, f"m{i}.mp4", f"Movie {i}", year=1990).id for i in range(60)])
+        assert [runner.turn(app, KEY) for _ in range(3)] == [5, 5, runner.EMPTY_S]
+
+
+def test_what_someone_put_in_front_stays_there(app, net, monkeypatch):
+    monkeypatch.delenv(KEY_VARIABLE)
+    with app.app_context():
+        with write_transaction() as db:
+            queue.enqueue(db, [("video", add_video(db, "alien.mp4", "Alien", year=1979).id, "moved")])
+        _until_idle()
+        assert [(j.reason, j.tier) for j in jobs(get_db())] == [("moved", 0)]
 
 
 def test_a_server_that_turned_them_off_keeps_them_off(app, net):

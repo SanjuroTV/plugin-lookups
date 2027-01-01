@@ -56,7 +56,7 @@ def _save(form):
     errors, fields = {}, {}
     with ctx().write() as db:
         cfg = lookup_config.load(db)
-        was_on, before = cfg.enabled, worker.unanswerable(db, cfg)
+        was_on = cfg.enabled
         cfg.enabled = form.get("enabled") == "1"
         order = {}
         for kind in lookup_config.DEFAULT_ORDER:
@@ -90,10 +90,7 @@ def _save(form):
                     row.block_reason = row.blocked_until = None
             else:
                 errors[f"{key}_budget"] = f"{provider.label}’s requests a day must be a whole number."
-        db.flush()
-        # A key was added, or a provider turned on: what couldn't be looked up was never queued.
-        now_able = bool(before - worker.unanswerable(db, cfg))
-        if cfg.enabled and (not was_on or turned_other_on or now_able or form.get("walk")):
+        if cfg.enabled and (not was_on or turned_other_on or form.get("walk")):
             walk.start(db)
     worker.wake()
     if testing is not None:
@@ -102,7 +99,7 @@ def _save(form):
         return _test(testing)
     if form.get("walk") and not cfg.enabled:
         return saved(url_for("lookups.settings"), errors, fields, "Turn on Automatic lookups first: they’re what goes through the library.")
-    queued = form.get("walk") or (cfg.enabled and (not was_on or now_able))
+    queued = form.get("walk") or (cfg.enabled and not was_on)
     return saved(url_for("lookups.settings"), errors, fields, "Saved." + (" Movies and episodes with no match are being queued." if queued else ""))
 
 

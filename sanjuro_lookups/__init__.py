@@ -77,6 +77,8 @@ QUEUE = Queue(
     describe=_lazy("web", "describe"),
     outcome=_lazy("web", "outcome_text"),
     reasons=_reasons(),
+    # What waits for a provider's key or its next day goes after everything else (`worker.ready`).
+    tiers=("", "Waiting for a key or the daily limit"),
     when="anytime",
     ready=_lazy("worker", "ready"),
     lookahead=50,

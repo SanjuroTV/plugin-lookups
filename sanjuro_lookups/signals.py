@@ -1,12 +1,12 @@
 """What queues lookups besides the walk: new videos from a scan. Reads the videos by primary key `IN (...)` and
-their `work_sources` by `video_id IN (...)`; one settings read, and one of the providers."""
+their `work_sources` by `video_id IN (...)`; one settings read."""
 
 from sqlalchemy import delete, select
 
 from sanjuro.plugin_api.models import Video
 
 from .models import VideoSource
-from . import config as lookup_config, queue, worker
+from . import config as lookup_config, queue
 
 
 def on_new_videos(db, video_ids):
@@ -15,8 +15,7 @@ def on_new_videos(db, video_ids):
     if cfg is None or not cfg.enabled:
         return 0
     videos = list(db.scalars(select(Video).where(Video.id.in_(list(video_ids)))))
-    unanswerable = worker.unanswerable(db, cfg)
-    kinds = {v.id: v.kind for v in videos if cfg.looks_up(v.kind) and v.kind not in unanswerable}
+    kinds = {v.id: v.kind for v in videos if cfg.looks_up(v.kind)}
     video_ids = list(kinds)
     if not video_ids:
         return 0
@@ -25,7 +24,9 @@ def on_new_videos(db, video_ids):
         db, [("video", w, "other" if kinds[w] == "video" else "new") for w in video_ids if w not in matched]
     )
     if added:
-        worker.wake()
+        from .worker import wake
+
+        wake()
     return added
 
 
